@@ -10,7 +10,7 @@ spec:
   project: default
   source:
     # Replace this URL with the actual GitHub repository URL.
-    repoURL: https://github.com/REPLACE_ME/node-observability-lab.git
+    repoURL: https://github.com/Ashish420-tech/node-observability-lab.git
     # Deploy the main branch.
     targetRevision: main
     # Select a cluster overlay; change to eks in the EKS application copy.

@@ -238,7 +238,7 @@ kubectl apply -f argocd/application.yaml
 
 Before applying `argocd/application.yaml`, replace:
 
-- `https://github.com/REPLACE_ME/node-observability-lab.git` with the published GitHub repository URL
+- `https://github.com/Ashish420-tech/node-observability-lab.git` is the source repository URL
 - `kubernetes/overlays/minikube` with `kubernetes/overlays/eks` for an EKS application
 - `change-me` in Grafana Kubernetes credentials with a secure secret managed outside Git
 
