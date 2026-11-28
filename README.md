@@ -812,3 +812,73 @@ minikube delete --all --purge
 - Use TLS for public Grafana and Argo CD endpoints.
 - Do not run failure simulations against production systems.
 - Review all network and host mounts before running on shared laptops.
+
+## Architecture Diagram
+
+### Docker and local observability flow
+
+```mermaid
+flowchart LR
+    User[Developer or test client] --> Gateway[Apollo Router :4401]
+
+    Gateway --> Auth[Auth Service :3102]
+    Gateway --> Product[Product Service :3103]
+    Gateway --> Order[Order Service :3104]
+
+    Auth --> Postgres[(PostgreSQL)]
+    Product --> Postgres
+    Order --> Postgres
+
+    Auth -->|OTLP HTTP| Alloy[Grafana Alloy]
+    Product -->|OTLP HTTP| Alloy
+    Order -->|OTLP HTTP| Alloy
+    Gateway -->|OTLP GRPC| Alloy
+
+    Docker[Docker daemon] -->|Container logs| Alloy
+    NodeExporter[Node Exporter :9100] -->|Host metrics| Prometheus
+    CAdvisor[cAdvisor :8080] -->|Container metrics| Prometheus
+    PGExporter[PostgreSQL Exporter :9187] -->|Database metrics| Prometheus
+
+    Alloy -->|Loki push| Loki[Loki :3100]
+    Alloy -->|Prometheus-compatible scrape| Prometheus[Prometheus :9090]
+    Alloy -->|Tempo OTLP, when configured| Tempo[Grafana Tempo]
+
+    Loki --> Grafana[Grafana :3200]
+    Prometheus --> Grafana
+    Tempo --> Grafana
+
+    subgraph Observability boundary
+        Alloy
+        Loki
+        Prometheus
+        Grafana
+        Tempo
+    end
+```
+
+### Kubernetes and GitOps flow
+
+```mermaid
+flowchart TD
+    Developer[Developer] --> GitHub[GitHub repository]
+    GitHub --> ArgoCD[Argo CD]
+    ArgoCD -->|Kustomize sync| Minikube[Minikube cluster]
+    ArgoCD -->|Future EKS sync| EKS[EKS cluster]
+
+    subgraph Kubernetes cluster
+        NodeExporterK8S[Node Exporter DaemonSet]
+        CAdvisorK8S[cAdvisor DaemonSet]
+        AlloyK8S[Grafana Alloy DaemonSet]
+        PrometheusK8S[Prometheus Deployment]
+        GrafanaK8S[Grafana Deployment]
+
+        NodeExporterK8S -->|Node metrics| PrometheusK8S
+        CAdvisorK8S -->|Pod and container metrics| PrometheusK8S
+        AlloyK8S -->|OTLP and scraper metrics| PrometheusK8S
+        AppPods[Node.js and PostgreSQL pods] -->|Pod metrics and OTLP| AlloyK8S
+        PrometheusK8S --> GrafanaK8S
+    end
+
+    Minikube --> NodeExporterK8S
+    EKS --> NodeExporterK8S
+```
