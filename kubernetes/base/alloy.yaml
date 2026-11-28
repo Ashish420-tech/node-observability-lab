@@ -22,7 +22,6 @@ data:
       send_batch_size = 512
       output {
         metrics = [prometheus.remote_write.local.receiver]
-        traces  = [otelcol.exporter.debug.default.input]
       }
     }
 
@@ -32,9 +31,6 @@ data:
         url = "http://prometheus:9090/api/v1/write"
       }
     }
-
-    // Debug exporter keeps trace debugging visible when no cloud Tempo is configured.
-    otelcol.exporter.debug "default" {}
 
     // Discover Kubernetes pods and services for log and metric collection.
     discovery.kubernetes "pods" {
