@@ -21,8 +21,13 @@ data:
       timeout = "5s"
       send_batch_size = 512
       output {
-        metrics = [prometheus.remote_write.local.receiver]
+        metrics = [otelcol.exporter.prometheus.local.input]
       }
+    }
+
+    // Convert OTLP metrics into Prometheus-compatible samples.
+    otelcol.exporter.prometheus "local" {
+      forward_to = [prometheus.remote_write.local.receiver]
     }
 
     // Accept local OTLP application telemetry in the cluster.
