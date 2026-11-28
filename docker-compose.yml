@@ -1,0 +1,183 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-observability}
+      POSTGRES_USER: ${POSTGRES_USER:-observability}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-observability} -d ${POSTGRES_DB:-observability}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [observability]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 512M }
+
+  auth-service:
+    build: { context: ., dockerfile: services/auth-service/Dockerfile }
+    environment: &app-env
+      PORT: 3102
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-observability}
+      POSTGRES_USER: ${POSTGRES_USER:-observability}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      JWT_SECRET: ${JWT_SECRET:-development-only-change-me}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      ENVIRONMENT: development
+      SERVICE_VERSION: 1.0.0
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["3102:3102"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3102/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [observability]
+    restart: unless-stopped
+
+  product-service:
+    build: { context: ., dockerfile: services/product-service/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: 3103
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["3103:3103"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3103/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [observability]
+    restart: unless-stopped
+
+  order-service:
+    build: { context: ., dockerfile: services/order-service/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: 3104
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["3104:3104"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3104/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [observability]
+    restart: unless-stopped
+
+  gateway:
+    image: ghcr.io/apollographql/router:v2.8.1
+    command: ["--config", "/dist/router.yaml", "--supergraph", "/dist/supergraph.graphql"]
+    volumes:
+      - ./gateway/router.yaml:/dist/router.yaml:ro
+      - ./gateway/supergraph.graphql:/dist/supergraph.graphql:ro
+    environment:
+      APOLLO_ROUTER_LOG: info
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    ports: ["4401:4000", "8089:8088"]
+    depends_on:
+      auth-service: { condition: service_healthy }
+      product-service: { condition: service_healthy }
+      order-service: { condition: service_healthy }
+    networks: [observability]
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-observability}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-observability}?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [observability]
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.11.0
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:-}
+      GRAFANA_CLOUD_PROMETHEUS_USER: ${GRAFANA_CLOUD_PROMETHEUS_USER:-}
+      GRAFANA_CLOUD_LOKI_URL: ${GRAFANA_CLOUD_LOKI_URL:-http://loki:3100/loki/api/v1/push}
+      GRAFANA_CLOUD_LOKI_USER: ${GRAFANA_CLOUD_LOKI_USER:-}
+      GRAFANA_CLOUD_TEMPO_OTLP_ENDPOINT: ${GRAFANA_CLOUD_TEMPO_OTLP_ENDPOINT:-}
+      GRAFANA_CLOUD_TEMPO_USER: ${GRAFANA_CLOUD_TEMPO_USER:-}
+      GRAFANA_CLOUD_TOKEN: ${GRAFANA_CLOUD_TOKEN:-}
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/host/root:ro
+      - alloy-data:/var/lib/alloy/data
+    ports: ["4317:4317", "4318:4318", "12345:12345"]
+    depends_on: [postgres-exporter]
+    networks:
+      - observability
+      - local-loki
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 768M }
+
+  node-exporter:
+    # Export Linux host CPU, memory, disk, network, and system metrics.
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
+    networks: [observability]
+    restart: unless-stopped
+
+  cadvisor:
+    # Export Docker container CPU, memory, network, filesystem, and restart metrics.
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    networks: [observability]
+    restart: unless-stopped
+
+  prometheus:
+    # Store and query all Prometheus-compatible local metrics.
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+    depends_on: [node-exporter, cadvisor, postgres-exporter]
+    networks:
+      - observability
+      - local-loki
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  alloy-data:
+  prometheus-data:
+
+networks:
+  observability:
+    driver: bridge
+  local-loki:
+    external: true
+    name: fluent-bit-dashboard-lab_default

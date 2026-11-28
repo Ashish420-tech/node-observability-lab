@@ -1,0 +1,30 @@
+# Argo CD application for GitOps delivery to Kubernetes clusters.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  # The application is registered inside the Argo CD namespace.
+  name: node-observability
+  namespace: argocd
+spec:
+  # Argo CD manages resources in this project.
+  project: default
+  source:
+    # Replace this URL with the actual GitHub repository URL.
+    repoURL: https://github.com/REPLACE_ME/node-observability-lab.git
+    # Deploy the main branch.
+    targetRevision: main
+    # Select a cluster overlay; change to eks in the EKS application copy.
+    path: kubernetes/overlays/minikube
+  destination:
+    # In-cluster is used for Argo CD running inside Minikube or EKS.
+    server: https://kubernetes.default.svc
+    namespace: node-observability
+  syncPolicy:
+    automated:
+      # Repair configuration drift automatically.
+      prune: true
+      # Reconcile resources changed outside Git.
+      selfHeal: true
+    syncOptions:
+      # Create the node-observability namespace if absent.
+      - CreateNamespace=true

@@ -1,0 +1,13 @@
+{
+  "title":"Local Container Overview","uid":"LOCAL_CONTAINER_OVERVIEW","tags":["containers","docker","logs","local"],"timezone":"browser","schemaVersion":39,"refresh":"30s",
+  "templating":{"list":[{"name":"container","type":"custom","query":"auth-service,product-service,order-service,gateway,postgres,alloy","includeAll":true,"multi":true,"current":{"text":"All","value":"$__all"}}]},
+  "panels":[
+    {"id":1,"title":"Container Log Volume (5m)","type":"stat","gridPos":{"h":6,"w":8,"x":0,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=~\".+\"}[5m]))","refId":"A","instant":true}]},
+    {"id":2,"title":"Container Error Logs (5m)","type":"stat","gridPos":{"h":6,"w":8,"x":8,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({level=\"ERROR\"}[5m]))","refId":"A","instant":true}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}}},
+    {"id":3,"title":"Known Application Containers","type":"stat","gridPos":{"h":6,"w":8,"x":16,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"count(count by (service)(count_over_time({service=~\"auth-service|product-service|order-service|gateway|postgres|alloy\"}[5m])))","refId":"A","instant":true}]},
+    {"id":4,"title":"Log Activity by Container/Service","type":"timeseries","gridPos":{"h":9,"w":24,"x":0,"y":6},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=~\".+\"}[1m])) by (service)","legendFormat":"{{service}}","refId":"A"}]},
+    {"id":5,"title":"Container/Application Logs","type":"logs","gridPos":{"h":14,"w":24,"x":0,"y":15},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"{service=~\"$container\"}","refId":"A"}],"options":{"showTime":true,"showLabels":true,"wrapLogMessage":true,"dedupStrategy":"none","enableLogDetails":true}},
+    {"id":6,"title":"Restart / Failure Text Indicators","type":"logs","gridPos":{"h":8,"w":24,"x":0,"y":29},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"{service=~\".+\"} |~ \"(?i)(restart|restarting|failed|error|fatal|panic|exit)\"","refId":"A"}],"options":{"showTime":true,"showLabels":true,"wrapLogMessage":true,"dedupStrategy":"none","enableLogDetails":true}}
+  ],
+  "description":"Log-based container activity dashboard. CPU, memory, network and filesystem metrics require a Prometheus-compatible datasource; this project uses Alloy and must not deploy a standalone Prometheus server."
+}

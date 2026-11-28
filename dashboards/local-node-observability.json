@@ -1,0 +1,18 @@
+{
+  "title": "Node Observability - Local Overview",
+  "uid": "NODE_LOCAL_OVERVIEW",
+  "tags": ["node", "observability", "local"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "templating": {"list": [{"name":"service","type":"custom","query":"auth-service,product-service,order-service,gateway","current":{"text":"All","value":"$__all"},"includeAll":true,"multi":true}]},
+  "panels": [
+    {"id":1,"title":"Auth Service Log Volume (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":0,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=\"auth-service\"}[5m]))","refId":"A","queryType":"instant"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]},"color":{"mode":"thresholds"}},"overrides":[]}},
+    {"id":2,"title":"Product Service Log Volume (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":6,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=\"product-service\"}[5m]))","refId":"A","queryType":"instant"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]},"color":{"mode":"thresholds"}},"overrides":[]}},
+    {"id":3,"title":"Order Service Log Volume (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":12,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=\"order-service\"}[5m]))","refId":"A","queryType":"instant"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":1}]},"color":{"mode":"thresholds"}},"overrides":[]}},
+    {"id":4,"title":"Error Logs (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":18,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({level=\"ERROR\"}[5m]))","refId":"A","queryType":"instant"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1},{"color":"red","value":10}]},"color":{"mode":"thresholds"}},"overrides":[]}},
+    {"id":5,"title":"Service Log Rate","type":"timeseries","gridPos":{"h":9,"w":12,"x":0,"y":6},"datasource":{"type":"loki","uid":"loki"},"fieldConfig":{"defaults":{"unit":"logs/s","custom":{"drawStyle":"line","fillOpacity":15,"lineWidth":2}},"overrides":[]},"targets":[{"expr":"sum(rate({service=~\"auth-service|product-service|order-service\"}[1m])) by (service)","legendFormat":"{{service}}","refId":"A"}]},
+    {"id":6,"title":"Error Log Volume by Service","type":"timeseries","gridPos":{"h":9,"w":12,"x":12,"y":6},"datasource":{"type":"loki","uid":"loki"},"fieldConfig":{"defaults":{"unit":"logs","custom":{"drawStyle":"bars","fillOpacity":70,"lineWidth":1}},"overrides":[]},"targets":[{"expr":"sum(count_over_time({level=\"ERROR\"}[5m])) by (service)","legendFormat":"{{service}}","refId":"A"}]},
+    {"id":7,"title":"Application Logs","type":"logs","gridPos":{"h":11,"w":24,"x":0,"y":15},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"{service=~\"auth-service|product-service|order-service\"}","refId":"A"}],"options":{"showTime":true,"showLabels":true,"showCommonLabels":false,"wrapLogMessage":true,"dedupStrategy":"none","enableLogDetails":true}}
+  ]
+}

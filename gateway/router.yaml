@@ -1,0 +1,13 @@
+supergraph:
+  listen: 0.0.0.0:4000
+  path: /graphql
+  introspection: true
+headers:
+  all:
+    request:
+      - propagate:
+          named: authorization
+      - propagate:
+          named: x-request-id
+cors:
+  allow_any_origin: true

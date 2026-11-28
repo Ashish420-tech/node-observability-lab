@@ -1,0 +1,15 @@
+- name: node-observability-database
+  interval: 1m
+  rules:
+    - alert: PostgresUnavailable
+      expr: 'pg_up == 0'
+      for: 1m
+      labels: { severity: critical }
+    - alert: PostgresConnectionsHigh
+      expr: 'pg_stat_database_numbackends / pg_settings_max_connections * 100 > 80'
+      for: 5m
+      labels: { severity: warning }
+    - alert: PostgresSlowQueries
+      expr: 'rate(pg_stat_database_tup_returned[5m]) == 0'
+      for: 10m
+      labels: { severity: informational }

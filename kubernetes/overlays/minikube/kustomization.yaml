@@ -1,0 +1,8 @@
+# Minikube overlay adds local-cluster customization to shared resources.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+labels:
+  - pairs:
+      environment: development

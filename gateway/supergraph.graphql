@@ -1,0 +1,50 @@
+schema
+  @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION)
+{
+  query: Query
+  mutation: Mutation
+}
+
+directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+directive @join__field(graph: join__Graph, requires: join__FieldSet, provides: join__FieldSet, type: String, external: Boolean, override: String, usedOverridden: Boolean) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @join__type(graph: join__Graph!, key: join__FieldSet, extension: Boolean, resolvable: Boolean = true) repeatable on ENUM | INPUT_OBJECT | INTERFACE | OBJECT | SCALAR | UNION
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+
+enum link__Purpose { SECURITY EXECUTION }
+scalar link__Import
+scalar join__FieldSet
+
+enum join__Graph {
+  AUTH @join__graph(name: "auth", url: "http://auth-service:3102/graphql")
+  PRODUCTS @join__graph(name: "products", url: "http://product-service:3103/graphql")
+  ORDERS @join__graph(name: "orders", url: "http://order-service:3104/graphql")
+}
+
+type Query @join__type(graph: AUTH) @join__type(graph: PRODUCTS) @join__type(graph: ORDERS) {
+  me: User @join__field(graph: AUTH)
+  products(page: Int = 1, limit: Int = 20, search: String): ProductPage! @join__field(graph: PRODUCTS)
+  product(id: ID!): Product @join__field(graph: PRODUCTS)
+  orders: [Order!]! @join__field(graph: ORDERS)
+  order(id: ID!): Order @join__field(graph: ORDERS)
+}
+type Mutation @join__type(graph: AUTH) @join__type(graph: PRODUCTS) @join__type(graph: ORDERS) {
+  register(email: String!, password: String!, name: String!): AuthPayload! @join__field(graph: AUTH)
+  login(email: String!, password: String!): AuthPayload! @join__field(graph: AUTH)
+  createProduct(name: String!, description: String, price: Float!, stock: Int!): Product! @join__field(graph: PRODUCTS)
+  updateProduct(id: ID!, name: String, description: String, price: Float, stock: Int): Product @join__field(graph: PRODUCTS)
+  deleteProduct(id: ID!): Boolean! @join__field(graph: PRODUCTS)
+  createOrder(items: [OrderItemInput!]!): Order! @join__field(graph: ORDERS)
+  updateOrderStatus(id: ID!, status: String!): Order @join__field(graph: ORDERS)
+}
+
+type User @join__type(graph: AUTH) { id: ID!, email: String!, name: String! }
+type AuthPayload @join__type(graph: AUTH) { token: String!, user: User! }
+type Product @join__type(graph: PRODUCTS) { id: ID!, name: String!, description: String, price: Float!, stock: Int! }
+type ProductPage @join__type(graph: PRODUCTS) { items: [Product!]!, page: Int!, limit: Int!, total: Int! }
+type OrderItem @join__type(graph: ORDERS) { productId: ID!, quantity: Int!, unitPrice: Float! }
+input OrderItemInput @join__type(graph: ORDERS) { productId: ID!, quantity: Int! }
+type Order @join__type(graph: ORDERS) { id: ID!, userId: ID!, status: String!, total: Float!, items: [OrderItem!]!, createdAt: String }

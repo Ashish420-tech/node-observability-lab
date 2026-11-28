@@ -1,0 +1,76 @@
+# Deploy Node Exporter once on every Kubernetes Linux node.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  # Give the DaemonSet a stable name for kubectl and Argo CD.
+  name: node-exporter
+  namespace: node-observability
+spec:
+  # Select pods belonging to this DaemonSet.
+  selector:
+    matchLabels:
+      app: node-exporter
+  template:
+    metadata:
+      # Labels allow Prometheus or Alloy discovery.
+      labels:
+        app: node-exporter
+    spec:
+      # Host networking exposes node-level interfaces consistently.
+      hostNetwork: true
+      # Host PID namespace improves process-level visibility.
+      hostPID: true
+      containers:
+        - name: node-exporter
+          # Official Prometheus Node Exporter image.
+          image: quay.io/prometheus/node-exporter:v1.9.1
+          # Listen on the standard Node Exporter port.
+          args:
+            - --path.procfs=/host/proc
+            - --path.sysfs=/host/sys
+            - --path.rootfs=/host/root
+          ports:
+            - name: metrics
+              containerPort: 9100
+              hostPort: 9100
+          volumeMounts:
+            - name: proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: sys
+              mountPath: /host/sys
+              readOnly: true
+            - name: root
+              mountPath: /host/root
+              readOnly: true
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: proc
+          hostPath:
+            path: /proc
+        - name: sys
+          hostPath:
+            path: /sys
+        - name: root
+          hostPath:
+            path: /
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-exporter
+  namespace: node-observability
+spec:
+  # ClusterIP makes the exporter discoverable inside Kubernetes.
+  selector:
+    app: node-exporter
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100

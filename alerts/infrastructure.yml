@@ -1,0 +1,19 @@
+- name: node-observability-infrastructure
+  interval: 1m
+  rules:
+    - alert: HostCPUHigh
+      expr: '100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85'
+      for: 5m
+      labels: { severity: warning }
+    - alert: HostMemoryHigh
+      expr: '(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85'
+      for: 5m
+      labels: { severity: warning }
+    - alert: DiskUsageHigh
+      expr: '(1 - node_filesystem_avail_bytes / node_filesystem_size_bytes) * 100 > 80'
+      for: 10m
+      labels: { severity: critical }
+    - alert: ContainerRestart
+      expr: 'increase(container_restarts_total[10m]) > 0'
+      for: 1m
+      labels: { severity: warning }

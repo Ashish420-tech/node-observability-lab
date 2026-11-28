@@ -1,0 +1,13 @@
+{
+  "title":"Local Loki Overview","uid":"LOCAL_LOKI_OVERVIEW","tags":["loki","logs","local"],"timezone":"browser","schemaVersion":39,"refresh":"30s",
+  "templating":{"list":[{"name":"service","type":"custom","query":"auth-service,product-service,order-service,gateway,alloy,postgres","includeAll":true,"multi":true,"current":{"text":"All","value":"$__all"}}]},
+  "panels":[
+    {"id":1,"title":"Log Lines (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":0,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=~\"$service\"}[5m]))","refId":"A","instant":true}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null}]}}}},
+    {"id":2,"title":"Error Lines (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":6,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({level=\"ERROR\"}[5m]))","refId":"A","instant":true}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1},{"color":"red","value":10}]}}}},
+    {"id":3,"title":"Warnings (5m)","type":"stat","gridPos":{"h":6,"w":6,"x":12,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({level=\"WARN\"}[5m]))","refId":"A","instant":true}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1}]}}}},
+    {"id":4,"title":"Services Reporting","type":"stat","gridPos":{"h":6,"w":6,"x":18,"y":0},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"count(count by (service)(count_over_time({service=~\".+\"}[5m])))","refId":"A","instant":true}]},
+    {"id":5,"title":"Log Volume by Service","type":"timeseries","gridPos":{"h":9,"w":12,"x":0,"y":6},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({service=~\".+\"}[1m])) by (service)","legendFormat":"{{service}}","refId":"A"}]},
+    {"id":6,"title":"Log Severity","type":"timeseries","gridPos":{"h":9,"w":12,"x":12,"y":6},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"sum(count_over_time({level=~\"ERROR|WARN|INFO|DEBUG\"}[1m])) by (level)","legendFormat":"{{level}}","refId":"A"}]},
+    {"id":7,"title":"Recent Application Logs","type":"logs","gridPos":{"h":12,"w":24,"x":0,"y":15},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"{service=~\"auth-service|product-service|order-service|gateway|alloy\"}","refId":"A"}],"options":{"showTime":true,"showLabels":true,"showCommonLabels":false,"wrapLogMessage":true,"dedupStrategy":"none","enableLogDetails":true}}
+  ]
+}

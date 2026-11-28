@@ -1,0 +1,9 @@
+# Namespace isolates the application and observability workloads.
+apiVersion: v1
+kind: Namespace
+metadata:
+  # Kubernetes resources are deployed into this namespace.
+  name: node-observability
+  # Labels allow consistent discovery and policy selection.
+  labels:
+    app.kubernetes.io/part-of: node-observability

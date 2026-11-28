@@ -1,0 +1,8 @@
+{
+  "title":"Local Tempo Tracing","uid":"LOCAL_TEMPO_TRACING","tags":["tempo","traces","distributed-tracing","local"],"timezone":"browser","schemaVersion":39,"refresh":"30s",
+  "panels":[
+    {"id":1,"title":"Trace Search","type":"traces","gridPos":{"h":10,"w":24,"x":0,"y":0},"datasource":{"type":"tempo","uid":"tempo"},"targets":[{"queryType":"traceqlSearch","refId":"A","limit":20,"query":"{}"}]},
+    {"id":2,"title":"Recent Trace IDs in Loki","type":"logs","gridPos":{"h":11,"w":24,"x":0,"y":10},"datasource":{"type":"loki","uid":"loki"},"targets":[{"expr":"{service=~\"auth-service|product-service|order-service|gateway\"} |= \"trace_id\"","refId":"A"}],"options":{"showTime":true,"showLabels":true,"wrapLogMessage":true,"dedupStrategy":"none","enableLogDetails":true}}
+  ],
+  "description":"Configure a Grafana Tempo datasource with UID 'tempo' to enable Trace Search. Loki panels remain usable locally."
+}

@@ -1,0 +1,180 @@
+# Grafana Alloy centralized collector for Kubernetes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-config
+  namespace: node-observability
+data:
+  config.alloy: |
+    // Receive OTLP traces and metrics from Node.js pods.
+    otelcol.receiver.otlp "application" {
+      grpc { endpoint = "0.0.0.0:4317" }
+      http { endpoint = "0.0.0.0:4318" }
+      output {
+        metrics = [otelcol.processor.batch.default.input]
+        traces  = [otelcol.processor.batch.default.input]
+      }
+    }
+
+    // Batch telemetry before forwarding it.
+    otelcol.processor.batch "default" {
+      timeout = "5s"
+      send_batch_size = 512
+      output {
+        metrics = [prometheus.remote_write.local.receiver]
+        traces  = [otelcol.exporter.debug.default.input]
+      }
+    }
+
+    // Accept local OTLP application telemetry in the cluster.
+    prometheus.remote_write "local" {
+      endpoint {
+        url = "http://prometheus:9090/api/v1/write"
+      }
+    }
+
+    // Debug exporter keeps trace debugging visible when no cloud Tempo is configured.
+    otelcol.exporter.debug "default" {}
+
+    // Discover Kubernetes pods and services for log and metric collection.
+    discovery.kubernetes "pods" {
+      role = "pod"
+    }
+
+    // Relabel discovered pods into useful service labels.
+    discovery.relabel "pods" {
+      targets = discovery.kubernetes.pods.targets
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "node"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        target_label  = "app"
+      }
+    }
+
+    // Scrape pod annotations that opt into Prometheus metrics.
+    prometheus.scrape "kubernetes_pods" {
+      targets = discovery.relabel.pods.output
+      forward_to = [prometheus.remote_write.local.receiver]
+      scrape_interval = "30s"
+    }
+
+    // Scrape Node Exporter for node CPU, memory, disk, and network metrics.
+    prometheus.scrape "node_exporter" {
+      targets = [{ __address__ = "node-exporter:9100", job = "node-exporter" }]
+      forward_to = [prometheus.remote_write.local.receiver]
+      scrape_interval = "30s"
+    }
+
+    // Scrape cAdvisor for pod and container resource metrics.
+    prometheus.scrape "cadvisor" {
+      targets = [{ __address__ = "cadvisor:8080", job = "cadvisor" }]
+      forward_to = [prometheus.remote_write.local.receiver]
+      scrape_interval = "30s"
+    }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: alloy
+  namespace: node-observability
+spec:
+  selector:
+    matchLabels:
+      app: alloy
+  template:
+    metadata:
+      labels:
+        app: alloy
+    spec:
+      serviceAccountName: alloy
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.11.0
+          args:
+            - run
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --storage.path=/var/lib/alloy/data
+            - /etc/alloy/config.alloy
+          ports:
+            - name: http
+              containerPort: 12345
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+            - name: data
+              mountPath: /var/lib/alloy/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: config
+          configMap:
+            name: alloy-config
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy
+  namespace: node-observability
+spec:
+  selector:
+    app: alloy
+  ports:
+    - name: http
+      port: 12345
+      targetPort: 12345
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alloy
+  namespace: node-observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: alloy
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "nodes", "nodes/proxy", "services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: alloy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: alloy
+subjects:
+  - kind: ServiceAccount
+    name: alloy
+    namespace: node-observability

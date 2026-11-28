@@ -1,0 +1,17 @@
+# Grafana Cloud-compatible examples. Import via Alerting > Alert rules.
+# Metric names follow OTel HTTP semantic conventions after Prometheus conversion.
+- name: node-observability-app
+  interval: 1m
+  rules:
+    - alert: ServiceUnavailable
+      expr: 'up{job=~"auth-service|product-service|order-service|gateway"} == 0'
+      for: 2m
+      labels: { severity: critical }
+    - alert: HTTP5xxRateHigh
+      expr: 'sum(rate(http_server_request_count{http_status_code=~"5.."}[5m])) / sum(rate(http_server_request_count[5m])) > 0.05'
+      for: 5m
+      labels: { severity: warning }
+    - alert: HTTPP95High
+      expr: 'histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket[5m])) by (le,service_name)) > 1'
+      for: 5m
+      labels: { severity: warning }

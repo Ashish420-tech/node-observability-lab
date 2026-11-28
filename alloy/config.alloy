@@ -1,0 +1,115 @@
+logging {
+  level  = "info"
+  format = "json"
+}
+
+otelcol.receiver.otlp "application" {
+  grpc { endpoint = "0.0.0.0:4317" }
+  http { endpoint = "0.0.0.0:4318" }
+  output {
+    metrics = [otelcol.processor.batch.default.input]
+    logs    = [otelcol.processor.batch.default.input]
+    traces  = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  timeout = "5s"
+  send_batch_size = 512
+  output {
+    metrics = [otelcol.exporter.prometheus.remote.input]
+    logs    = [otelcol.exporter.loki.default.input]
+    traces  = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = coalesce(sys.env("GRAFANA_CLOUD_TEMPO_OTLP_ENDPOINT"), "alloy:4317")
+    tls { insecure = true }
+  }
+}
+
+// Tempo alias uses direct OTLP endpoint supplied by administrator
+otelcol.exporter.otlp "tempo_alias" {
+  client {
+    endpoint = coalesce(sys.env("GRAFANA_CLOUD_TEMPO_OTLP_ENDPOINT"), "alloy:4317")
+    tls { insecure = true }
+  }
+}
+
+// The trace pipeline is wired here. The tempo component name is stable for Grafana Alloy versions.
+
+otelcol.exporter.prometheus "remote" {
+  forward_to = [prometheus.remote_write.cloud.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = coalesce(sys.env("GRAFANA_CLOUD_LOKI_URL"), "http://alloy:3100/loki/api/v1/push")
+  }
+  external_labels = { environment = "development", cluster = "node-observability-lab" }
+}
+
+otelcol.exporter.loki "default" {
+  forward_to = [loki.write.default.receiver]
+}
+
+prometheus.remote_write "cloud" {
+  endpoint {
+    url = coalesce(sys.env("GRAFANA_CLOUD_PROMETHEUS_URL"), "http://alloy:9090/api/v1/write")
+  }
+}
+
+// OTLP metrics are converted to Prometheus-compatible data and sent to remote write.
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.docker.containers.targets
+  forward_to = [loki.process.container.receiver]
+}
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+loki.process "container" {
+  stage.json {
+    expressions = {
+      timestamp = "timestamp",
+      level     = "level",
+      service   = "service",
+      environment = "environment",
+      trace_id  = "trace_id",
+      span_id   = "span_id",
+      error     = "message",
+    }
+  }
+  stage.labels { values = { level = "", service = "", environment = "" } }
+  forward_to = [loki.write.default.receiver]
+}
+
+prometheus.exporter.unix "host" {
+}
+
+prometheus.scrape "host" {
+  targets    = prometheus.exporter.unix.host.targets
+  forward_to = [prometheus.remote_write.cloud.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.exporter.cadvisor "containers" {
+  docker_host = "unix:///var/run/docker.sock"
+}
+
+prometheus.scrape "containers" {
+  targets    = prometheus.exporter.cadvisor.containers.targets
+  forward_to = [prometheus.remote_write.cloud.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.scrape "postgres" {
+  targets = [{ __address__ = "postgres-exporter:9187", job = "postgres" }]
+  forward_to = [prometheus.remote_write.cloud.receiver]
+  scrape_interval = "15s"
+}

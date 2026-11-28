@@ -1,0 +1,107 @@
+# Grafana visualizes local Prometheus, Loki, and optional Tempo data.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+  namespace: node-observability
+type: Opaque
+stringData:
+  # Change this value in a sealed-secret or external-secret setup for production.
+  admin-user: admin
+  admin-password: change-me
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: node-observability
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: true
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        # Replace with an existing Loki service or Grafana Cloud Loki datasource URL.
+        url: http://loki:3100
+        editable: true
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        # Replace with an existing Tempo service or Grafana Cloud Tempo datasource URL.
+        url: http://tempo:3200
+        editable: true
+        jsonData:
+          tracesToLogs:
+            datasourceUid: loki
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: node-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:12.2.0
+          env:
+            - name: GF_SECURITY_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-admin
+                  key: admin-user
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-admin
+                  key: admin-password
+          ports:
+            - name: http
+              containerPort: 3000
+          volumeMounts:
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: datasources
+          configMap:
+            name: grafana-datasources
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: node-observability
+spec:
+  type: NodePort
+  selector:
+    app: grafana
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      nodePort: 32300

@@ -1,0 +1,11 @@
+{
+  "name": "node-observability-lab",
+  "private": true,
+  "workspaces": ["services/*", "instrumentation"],
+  "scripts": {
+    "build": "npm run build --workspace=instrumentation && npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "validate:graphql": "node scripts/validate-supergraph.mjs",
+    "validate:compose": "docker compose config >/dev/null"
+  }
+}

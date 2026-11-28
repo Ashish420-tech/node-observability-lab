@@ -1,0 +1,40 @@
+# Prometheus scrape configuration for local Docker observability.
+# Alloy also remains the central collector and exports to Prometheus-compatible storage.
+global:
+  # Scrape infrastructure and application targets every 15 seconds.
+  scrape_interval: 15s
+  # Evaluate alert expressions on the same interval.
+  evaluation_interval: 15s
+  # Add a common environment label to every local series.
+  external_labels:
+    environment: development
+    cluster: node-observability-lab
+
+scrape_configs:
+  # Scrape the Linux/host metrics exposed by Node Exporter.
+  - job_name: node-exporter
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          cluster: node-observability-lab
+
+  # Scrape container CPU, memory, network, and filesystem metrics from cAdvisor.
+  - job_name: cadvisor
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          cluster: node-observability-lab
+
+  # Scrape PostgreSQL exporter for database connections, locks, and activity.
+  - job_name: postgres
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          cluster: node-observability-lab
+
+  # Scrape Alloy's own operational metrics.
+  - job_name: alloy
+    static_configs:
+      - targets: ['alloy:12345']
+        labels:
+          cluster: node-observability-lab
